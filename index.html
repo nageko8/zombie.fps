@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>de_dead — Zombie Survival</title>
+    
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- In-game HUD -->
+    <div id="hud" class="hidden">
+      <div id="damage-vignette"></div>
+      <div id="crosshair">
+        <span class="ch top"></span><span class="ch bottom"></span>
+        <span class="ch left"></span><span class="ch right"></span>
+      </div>
+      <div id="hitmarker"></div>
+
+      <div id="wave-box">
+        <div id="wave-label">WAVE 1</div>
+        <div id="wave-sub">0 / 0</div>
+      </div>
+
+      <div id="killfeed"></div>
+      <div id="center-msg"></div>
+      <div id="upgrade-msg"></div>
+
+      <div id="score-box"><span class="dollar">$</span><span id="score">0</span></div>
+
+      <div id="hp-box">
+        <span class="icon">+</span><span id="hp">100</span>
+        <div id="hp-bar"><div id="hp-fill"></div></div>
+      </div>
+
+      <div id="ammo-box">
+        <div id="weapon-name">P-9</div>
+        <div><span id="ammo-mag">12</span><span class="sep">|</span><span id="ammo-reserve">48</span></div>
+        <div id="reload-bar"><div id="reload-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Menus -->
+    <div id="menu" class="overlay">
+      <div class="panel">
+        <h1>de_<span>dead</span></h1>
+        <p class="tag">Survive the waves. Earn cash. Get better guns.</p>
+        <button id="btn-start">NEW GAME</button>
+        <div class="controls">
+          <div><b>WASD</b> move</div><div><b>Mouse</b> look</div>
+          <div><b>LMB</b> shoot</div><div><b>R</b> reload</div>
+          <div><b>Shift</b> sprint</div><div><b>1-4</b> switch gun</div>
+          <div><b>Esc</b> pause</div>
+        </div>
+        <p class="hint">Headshots deal extra damage. Zombies may drop <span class="hp-c">health</span> or <span class="ammo-c">ammo</span>.</p>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay hidden">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <button id="btn-resume">RESUME</button>
+        <button id="btn-quit" class="secondary">QUIT TO MENU</button>
+      </div>
+    </div>
+
+    <div id="gameover" class="overlay hidden">
+      <div class="panel">
+        <h2 class="red">YOU DIED</h2>
+        <div id="go-stats"></div>
+        <button id="btn-restart">PLAY AGAIN</button>
+        <button id="btn-menu" class="secondary">MAIN MENU</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
