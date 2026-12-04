@@ -151,4 +151,40 @@ export class Sound {
   death(): void {
     this.tone('sawtooth', 200, 30, 1.5, 0.3);
   }
+
+  /** Distant armed-zombie rifle shot; volume falls with distance. */
+  enemyShot(volume: number): void {
+    const v = Math.max(0.05, Math.min(1, volume));
+    this.noise(0.22, 'lowpass', 1400 + v * 1200, 0.55 * v);
+    this.tone('square', 120, 40, 0.1, 0.18 * v);
+  }
+
+  /** Supersonic crack + whoosh of a near miss. */
+  whiz(): void {
+    this.noise(0.03, 'highpass', 5000, 0.4);
+    this.noise(0.18, 'bandpass', 2400, 0.25, 3, 0.01);
+  }
+
+  /** Short warning chirp when a gunner starts aiming at you. */
+  aimWarning(volume: number): void {
+    this.tone('sine', 1800, 1800, 0.05, 0.05 * volume);
+  }
+
+  bulletImpactNear(): void {
+    this.noise(0.05, 'bandpass', 3000, 0.25, 2);
+  }
+
+  jump(): void {
+    this.noise(0.08, 'lowpass', 600, 0.15);
+  }
+
+  land(impact: number): void {
+    const k = Math.min(1, impact / 10);
+    this.noise(0.12, 'lowpass', 400 + k * 300, 0.25 + k * 0.4);
+  }
+
+  /** Cloth/gear rustle when raising the sights. */
+  aimIn(): void {
+    this.noise(0.09, 'bandpass', 1400, 0.12, 1.5);
+  }
 }

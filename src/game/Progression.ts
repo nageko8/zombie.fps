@@ -39,6 +39,7 @@ export class Progression {
         break;
       case 'fireRate':
         w.mods.fireRate *= e.multiplier;
+        w.rebuild();
         break;
       case 'reload':
         w.mods.reload *= e.multiplier;
@@ -46,6 +47,10 @@ export class Progression {
       case 'magazine':
         w.mods.magazine *= e.multiplier;
         w.refreshMagazine();
+        break;
+      case 'optic':
+        w.mods.optic = true;
+        w.rebuild();
         break;
       case 'unlock':
         w.equip(e.weaponId, true);

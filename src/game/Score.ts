@@ -15,10 +15,10 @@ export class Score {
   }
 
   /** Award a kill and return the points granted. */
-  kill(headshot: boolean, wave: number): number {
+  kill(headshot: boolean, wave: number, bonus = 0): number {
     this.kills++;
     if (headshot) this.headshots++;
-    const base = SCORING.kill + (headshot ? SCORING.headshotBonus : 0);
+    const base = SCORING.kill + bonus + (headshot ? SCORING.headshotBonus : 0);
     const pts = Math.round(base * (1 + wave * SCORING.waveMultiplier));
     this.add(pts);
     return pts;

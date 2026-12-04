@@ -47,6 +47,25 @@ html, body {
 #crosshair .left { right: var(--gap); }
 #crosshair .right { left: var(--gap); }
 
+#crosshair { transition: opacity 0.06s linear; }
+
+#dmg-dir { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.dmg-arc {
+  position: absolute; left: -110px; top: -110px; width: 220px; height: 220px;
+  pointer-events: none; transition: opacity 0.1s linear;
+}
+.dmg-arc::before {
+  content: ''; position: absolute; left: 50%; top: 0; width: 90px; height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: radial-gradient(ellipse at 50% 100%, rgba(220,30,20,0) 40%, rgba(220,30,20,0.9) 75%, rgba(220,30,20,0) 100%);
+  filter: drop-shadow(0 0 4px rgba(255,40,20,0.8));
+}
+.dmg-arc.threat::before {
+  width: 60px; height: 14px;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255,120,30,0) 40%, rgba(255,140,40,0.85) 75%, rgba(255,120,30,0) 100%);
+}
+
 #hitmarker {
   position: absolute; left: 50%; top: 50%; width: 22px; height: 22px;
   transform: translate(-50%, -50%) rotate(45deg); opacity: 0;

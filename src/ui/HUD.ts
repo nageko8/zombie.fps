@@ -23,6 +23,8 @@ export class HUD {
   private killfeed = $('killfeed');
   private centerMsg = $('center-msg');
   private upgradeMsg = $('upgrade-msg');
+  private dmgDir = $('dmg-dir');
+  private indicators: { el: HTMLElement; angle: number; life: number; threat: boolean }[] = [];
 
   private cache = new Map<string, string>();
   private vignetteLevel = 0;
@@ -44,6 +46,8 @@ export class HUD {
 
   reset(): void {
     this.killfeed.innerHTML = '';
+    for (const i of this.indicators) i.el.remove();
+    this.indicators = [];
     this.cache.clear();
     this.vignetteLevel = 0;
     this.centerTimer = 0;
@@ -80,11 +84,38 @@ export class HUD {
 
   /** Spread in radians → crosshair gap in px. */
   setSpread(spread: number, fovDeg: number): void {
-    const px = (spread / ((fovDeg * Math.PI) / 180)) * window.innerHeight;
+    // exact projection of the cone half-angle at the current (possibly zoomed) FOV
+    const px = (Math.tan(spread) / Math.tan((fovDeg * Math.PI) / 360)) * (window.innerHeight / 2);
     const gap = Math.round(4 + px);
     if (this.cache.get('gap') === String(gap)) return;
     this.cache.set('gap', String(gap));
     this.crosshair.style.setProperty('--gap', `${gap}px`);
+  }
+
+  /** Fade the hip crosshair out while aiming down sights. */
+  setAds(ads: number): void {
+    const v = (1 - Math.min(1, ads * 1.6)).toFixed(2);
+    if (this.cache.get('ads') === v) return;
+    this.cache.set('ads', v);
+    this.crosshair.style.opacity = v;
+  }
+
+  /**
+   * Directional damage arc. `angle` is the attacker's bearing relative to
+   * where the player looks (0 = straight ahead, positive = to the right).
+   */
+  damageFrom(angle: number, threat = false): void {
+    let ind = this.indicators.find((i) => i.threat === threat && Math.abs(Math.atan2(Math.sin(i.angle - angle), Math.cos(i.angle - angle))) < 0.35);
+    if (!ind) {
+      if (this.indicators.length > 8) return;
+      const el = document.createElement('div');
+      el.className = threat ? 'dmg-arc threat' : 'dmg-arc';
+      this.dmgDir.appendChild(el);
+      ind = { el, angle, life: 0, threat };
+      this.indicators.push(ind);
+    }
+    ind.angle = angle;
+    ind.life = threat ? 0.25 : 1.2;
   }
 
   hitMarker(headshot: boolean): void {
@@ -96,8 +127,7 @@ export class HUD {
     this.vignetteLevel = Math.min(1, this.vignetteLevel + 0.3 + amount / 40);
   }
 
-  kill(headshot: boolean, points: number, runner: boolean): void {
-    const zname = runner ? 'Runner' : 'Zombie';
+  kill(headshot: boolean, points: number, zname: string): void {
     this.feed(
       `<span class="you">You</span> ▸ <span class="zed">${zname}</span>${headshot ? ' <span class="hs">◉ HS</span>' : ''}<span class="pts">+$${points}</span>`,
     );
@@ -127,6 +157,18 @@ export class HUD {
     this.vignetteLevel = Math.max(0, this.vignetteLevel - dt * 1.8);
     const lowHp = health < 35 ? (1 - health / 35) * 0.45 : 0;
     this.vignette.style.opacity = String(Math.max(this.vignetteLevel, lowHp));
+
+    for (let i = this.indicators.length - 1; i >= 0; i--) {
+      const ind = this.indicators[i];
+      ind.life -= dt;
+      if (ind.life <= 0) {
+        ind.el.remove();
+        this.indicators.splice(i, 1);
+        continue;
+      }
+      ind.el.style.transform = `rotate(${ind.angle}rad)`;
+      ind.el.style.opacity = String(Math.min(1, ind.life * (ind.threat ? 4 : 1.5)));
+    }
 
     this.hitTimer -= dt;
     this.hitmarker.style.opacity = this.hitTimer > 0 ? '1' : '0';
