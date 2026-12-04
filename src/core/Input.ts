@@ -5,6 +5,8 @@ export class Input {
   mouseDX = 0;
   mouseDY = 0;
   mouseDown = false;
+  /** Right mouse button held (aim down sights). */
+  aimDown = false;
   mouseClicked = false;
   locked = false;
 
@@ -20,6 +22,7 @@ export class Input {
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.mouseDown = false;
+      this.aimDown = false;
     });
 
     document.addEventListener('mousemove', (e) => {
@@ -28,12 +31,18 @@ export class Input {
       this.mouseDY += e.movementY;
     });
     document.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.locked) return;
+      if (!this.locked) return;
+      if (e.button === 2) {
+        this.aimDown = true;
+        return;
+      }
+      if (e.button !== 0) return;
       this.mouseDown = true;
       this.mouseClicked = true;
     });
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) this.aimDown = false;
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -41,6 +50,7 @@ export class Input {
       this.locked = document.pointerLockElement === this.element;
       if (!this.locked) {
         this.mouseDown = false;
+        this.aimDown = false;
         this.keys.clear();
       }
       this.onLockChange(this.locked);

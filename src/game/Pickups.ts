@@ -1,56 +1,98 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PICKUPS, type PickupType } from '../config';
+import { normalMap, texture } from './Textures';
 
 interface Pickup {
   type: PickupType;
-  mesh: THREE.Group;
+  root: THREE.Group;
+  model: THREE.Object3D;
+  beam: THREE.Mesh;
+  ring: THREE.Mesh;
   age: number;
   phase: number;
 }
 
-function buildHealthMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: '#f2efe6', emissive: '#331111' });
-  const red = new THREE.MeshBasicMaterial({ color: '#e0261a' });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.36), white);
-  box.castShadow = true;
-  g.add(box);
-  for (const z of [0.181, -0.181]) {
-    const v = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.22), red);
-    const h = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.08), red);
-    v.position.z = h.position.z = z;
-    if (z < 0) v.rotation.y = h.rotation.y = Math.PI;
-    g.add(v, h);
-  }
-  return g;
+/** Shared templates — geometry and materials are created once and reused by every drop. */
+let templates: Record<PickupType, THREE.Group> | null = null;
+let beamMats: Record<PickupType, THREE.MeshBasicMaterial>;
+let ringMats: Record<PickupType, THREE.MeshBasicMaterial>;
+let beamGeo: THREE.BufferGeometry;
+let ringGeo: THREE.BufferGeometry;
+
+function beamTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grd = g.createLinearGradient(0, 64, 0, 0);
+  grd.addColorStop(0, 'rgba(255,255,255,0.9)');
+  grd.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 4, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
-function buildAmmoMesh(): THREE.Group {
-  const g = new THREE.Group();
-  const olive = new THREE.MeshLambertMaterial({ color: '#56603a', emissive: '#111a05' });
-  const brass = new THREE.MeshLambertMaterial({ color: '#d8a640', emissive: '#332200' });
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.26, 0.3), olive);
-  box.castShadow = true;
-  g.add(box);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.32), brass);
-  strip.position.y = 0.06;
-  g.add(strip);
-  for (let i = 0; i < 4; i++) {
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6), brass);
-    shell.position.set(-0.15 + i * 0.1, 0.2, 0);
-    g.add(shell);
-  }
-  return g;
-}
+function buildTemplates(): Record<PickupType, THREE.Group> {
+  const add = (g: THREE.Group, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, cast = true) => {
+    const me = new THREE.Mesh(geo, m);
+    me.position.set(x, y, z);
+    me.castShadow = cast;
+    g.add(me);
+    return me;
+  };
 
-/** Glowing ring on the ground to make pickups readable at distance. */
-function ring(color: string): THREE.Mesh {
-  const m = new THREE.Mesh(
-    new THREE.RingGeometry(0.35, 0.5, 20),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  m.rotation.x = -Math.PI / 2;
-  return m;
+  // ---- medkit: white hard case, red cross, black handle and latches
+  const health = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({ color: '#ece8de', roughness: 0.45, metalness: 0.05, map: texture('zdetail') });
+  const red = new THREE.MeshStandardMaterial({ color: '#c81e14', roughness: 0.5, emissive: '#5a0804', emissiveIntensity: 0.6 });
+  const black = new THREE.MeshStandardMaterial({ color: '#1c1c1e', roughness: 0.6 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#9a9ca0', metalness: 0.85, roughness: 0.3 });
+  add(health, new RoundedBoxGeometry(0.5, 0.3, 0.2, 3, 0.04), shell, 0, 0, 0);
+  add(health, new THREE.BoxGeometry(0.505, 0.012, 0.205), black, 0, 0.0, 0); // seam
+  const crossV = new THREE.BoxGeometry(0.06, 0.18, 0.006);
+  const crossH = new THREE.BoxGeometry(0.18, 0.06, 0.006);
+  for (const z of [0.101, -0.101]) {
+    add(health, crossV, red, 0, 0, z, false);
+    add(health, crossH, red, 0, 0, z, false);
+  }
+  const handle = new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI);
+  add(health, handle, black, 0, 0.15, 0);
+  for (const x of [-0.17, 0.17]) add(health, new THREE.BoxGeometry(0.035, 0.05, 0.215), steel, x, 0, 0);
+
+  // ---- ammo can: olive steel box with hinged lid, handle, stencil and loose rounds
+  const ammo = new THREE.Group();
+  const olive = new THREE.MeshStandardMaterial({ color: '#4c5631', roughness: 0.55, metalness: 0.45, map: texture('metal'), normalMap: normalMap('metal', 0.5) });
+  const oliveDark = new THREE.MeshStandardMaterial({ color: '#363d22', roughness: 0.6, metalness: 0.4 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#d0a04a', metalness: 0.9, roughness: 0.28, emissive: '#2a1a00' });
+  const stencil = new THREE.MeshStandardMaterial({ color: '#e0d6a8', roughness: 0.8 });
+  add(ammo, new RoundedBoxGeometry(0.46, 0.26, 0.2, 2, 0.015), olive, 0, 0, 0);
+  add(ammo, new RoundedBoxGeometry(0.48, 0.05, 0.22, 2, 0.012), oliveDark, 0, 0.145, 0); // lid
+  add(ammo, new THREE.BoxGeometry(0.12, 0.012, 0.03), oliveDark, 0, 0.18, 0); // handle
+  for (const x of [-0.05, 0.05]) add(ammo, new THREE.BoxGeometry(0.012, 0.03, 0.03), oliveDark, x, 0.17, 0);
+  add(ammo, new THREE.BoxGeometry(0.03, 0.08, 0.04), oliveDark, -0.2, 0.1, 0.1); // latch
+  for (const z of [0.1005, -0.1005]) add(ammo, new THREE.PlaneGeometry(0.22, 0.04), stencil, 0, 0.02, z, false).rotation.y = z < 0 ? Math.PI : 0;
+  const round = new THREE.CylinderGeometry(0.011, 0.011, 0.07, 8);
+  const tip = new THREE.ConeGeometry(0.011, 0.025, 8);
+  for (let i = 0; i < 5; i++) {
+    const r = add(ammo, round, brass, -0.12 + i * 0.06, 0.205, 0.03, false);
+    r.rotation.z = 0.2;
+    add(ammo, tip, steel, -0.12 + i * 0.06 - 0.009, 0.252, 0.03, false).rotation.z = 0.2;
+  }
+
+  beamGeo = new THREE.CylinderGeometry(0.22, 0.32, 2.4, 16, 1, true).translate(0, 1.2, 0);
+  ringGeo = new THREE.RingGeometry(0.36, 0.5, 32).rotateX(-Math.PI / 2);
+  const bt = beamTexture();
+  const mk = (c: string) => new THREE.MeshBasicMaterial({ color: c, map: bt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, opacity: 0.45 });
+  beamMats = { health: mk('#ff5040'), ammo: mk('#c8e060') };
+  ringMats = {
+    health: new THREE.MeshBasicMaterial({ color: '#ff5544', transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
+    ammo: new THREE.MeshBasicMaterial({ color: '#c8e060', transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending }),
+  };
+  return { health, ammo };
 }
 
 /** Spawns, animates, expires and collects drop pickups. */
@@ -62,7 +104,7 @@ export class PickupManager {
 
   constructor(private scene: THREE.Scene) {}
 
-  /** Roll the drop table for a kill at `pos`. */
+  /** Roll the drop table for a kill at `pos` (feet height = floor). */
   rollDrop(pos: THREE.Vector3): void {
     for (const entry of PICKUPS.dropTable) {
       if (Math.random() < entry.chance) {
@@ -73,16 +115,17 @@ export class PickupManager {
   }
 
   spawn(type: PickupType, pos: THREE.Vector3): void {
+    templates ??= buildTemplates();
     const root = new THREE.Group();
-    const model = type === 'health' ? buildHealthMesh() : buildAmmoMesh();
-    model.name = 'model';
+    const model = templates[type].clone(); // shares geometry & materials
     root.add(model);
-    const r = ring(type === 'health' ? '#ff5544' : '#c8e060');
-    r.position.y = 0.02;
-    root.add(r);
-    root.position.set(pos.x, 0, pos.z);
+    const beam = new THREE.Mesh(beamGeo, beamMats[type]);
+    const ring = new THREE.Mesh(ringGeo, ringMats[type]);
+    ring.position.y = 0.03;
+    root.add(beam, ring);
+    root.position.copy(pos);
     this.scene.add(root);
-    this.items.push({ type, mesh: root, age: 0, phase: Math.random() * Math.PI * 2 });
+    this.items.push({ type, root, model, beam, ring, age: 0, phase: Math.random() * Math.PI * 2 });
   }
 
   update(dt: number, playerPos: THREE.Vector3): void {
@@ -90,16 +133,23 @@ export class PickupManager {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const p = this.items[i];
       p.age += dt;
-      const model = p.mesh.getObjectByName('model')!;
-      model.rotation.y += dt * 1.8;
-      model.position.y = 0.45 + Math.sin(p.age * 3 + p.phase) * 0.08;
+      p.model.rotation.y += dt * 1.6;
+      p.model.position.y = 0.5 + Math.sin(p.age * 2.6 + p.phase) * 0.07;
+      p.model.rotation.z = Math.sin(p.age * 1.7 + p.phase) * 0.08;
+      const pulse = 0.85 + Math.sin(p.age * 4 + p.phase) * 0.15;
+      p.ring.scale.setScalar(pulse);
+      p.beam.scale.set(1, 0.9 + Math.sin(p.age * 2 + p.phase) * 0.1, 1);
+      // drop-in pop
+      const pop = Math.min(1, p.age * 4);
+      p.model.scale.setScalar(pop < 1 ? 0.3 + pop * 0.85 : 1);
 
       const remaining = PICKUPS.lifetime - p.age;
-      p.mesh.visible = remaining > PICKUPS.blinkTime || Math.floor(remaining * 6) % 2 === 0;
+      p.root.visible = remaining > PICKUPS.blinkTime || Math.floor(remaining * 6) % 2 === 0;
 
-      const dx = playerPos.x - p.mesh.position.x;
-      const dz = playerPos.z - p.mesh.position.z;
-      if (dx * dx + dz * dz < r2 && this.onCollect(p.type)) {
+      const dx = playerPos.x - p.root.position.x;
+      const dz = playerPos.z - p.root.position.z;
+      const dy = playerPos.y - p.root.position.y;
+      if (dx * dx + dz * dz < r2 && Math.abs(dy) < 1.4 && this.onCollect(p.type)) {
         this.removeAt(i);
         continue;
       }
@@ -108,14 +158,7 @@ export class PickupManager {
   }
 
   private removeAt(i: number): void {
-    const p = this.items[i];
-    this.scene.remove(p.mesh);
-    p.mesh.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.geometry.dispose();
-        (o.material as THREE.Material).dispose();
-      }
-    });
+    this.scene.remove(this.items[i].root);
     this.items.splice(i, 1);
   }
 
