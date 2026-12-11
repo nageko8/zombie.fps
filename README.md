@@ -5,6 +5,10 @@ Mediterranean market town in the style of classic competitive desert maps. It us
 external assets: PBR textures and normal maps are painted on canvases at startup, sounds
 are synthesized with Web Audio, and the zombies and guns are modelled procedurally.
 
+> **Native edition**: [`native/`](native/README.md) has a native Linux port written in
+> Rust + Bevy. It adds a deathmatch mode against bots, 16 weapons, a weapon wheel, smoke,
+> molotov and frag grenades, four maps and a full options menu.
+
 ## Run
 
 ```bash
