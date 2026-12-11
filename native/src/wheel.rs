@@ -161,8 +161,9 @@ fn spawn_wheel(commands: &mut Commands) {
     commands.entity(center).add_child(disc);
     for i in 0..8 {
         let a = i as f32 * std::f32::consts::TAU / 8.0;
-        let x = a.sin() * RADIUS;
-        let y = -a.cos() * RADIUS;
+        // an ellipse: wide enough that the diagonal slices clear the top and bottom ones
+        let x = a.sin() * RADIUS * 1.3;
+        let y = -a.cos() * RADIUS * 1.05;
         let s = commands
             .spawn((
                 Node {

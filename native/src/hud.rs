@@ -54,6 +54,7 @@ pub struct Vignette;
 #[derive(Resource)]
 pub struct HudAssets {
     pub scope: Handle<Image>,
+    pub vignette: Handle<Image>,
 }
 
 pub fn init_hud_assets(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
@@ -78,7 +79,22 @@ pub fn init_hud_assets(mut commands: Commands, mut images: ResMut<Assets<Image>>
             d.extend_from_slice(&[0, 0, 0, (a * 255.0) as u8]);
         }
     }
-    commands.insert_resource(HudAssets { scope: images.add(crate::textures::make_plain_image(d, n, n)) });
+    // soft radial vignette (white, tinted at runtime)
+    let vn = 256u32;
+    let mut vd = Vec::with_capacity((vn * vn * 4) as usize);
+    for y in 0..vn {
+        for x in 0..vn {
+            let u = (x as f32 + 0.5) / vn as f32 * 2.0 - 1.0;
+            let v = (y as f32 + 0.5) / vn as f32 * 2.0 - 1.0;
+            let t = (((u * u + v * v).sqrt() - 0.5) / 0.9).clamp(0.0, 1.0);
+            let a = t * t * (3.0 - 2.0 * t);
+            vd.extend_from_slice(&[255, 255, 255, (a * 255.0) as u8]);
+        }
+    }
+    commands.insert_resource(HudAssets {
+        scope: images.add(crate::textures::make_plain_image(d, n, n)),
+        vignette: images.add(crate::textures::make_plain_image(vd, vn, vn)),
+    });
 }
 
 fn text(s: &str, size: f32, color: Color) -> (Text, TextFont, TextColor) {
@@ -106,8 +122,8 @@ pub fn spawn_hud(mut commands: Commands, existing: Query<(), With<HudRoot>>, ass
     // damage vignette
     let vig = commands
         .spawn((
-            Node { width: Val::Percent(100.0), height: Val::Percent(100.0), position_type: PositionType::Absolute, border: UiRect::all(Val::Px(90.0)), ..default() },
-            BorderColor::all(Color::srgba(0.7, 0.0, 0.0, 0.0)),
+            Node { width: Val::Percent(100.0), height: Val::Percent(100.0), left: Val::Px(0.0), top: Val::Px(0.0), position_type: PositionType::Absolute, ..default() },
+            ImageNode { image: assets.vignette.clone(), color: Color::srgba(0.6, 0.0, 0.0, 0.0), image_mode: bevy::ui::widget::NodeImageMode::Stretch, ..default() },
             BackgroundColor(Color::srgba(0.5, 0.0, 0.0, 0.0)),
             Vignette,
         ))
@@ -364,7 +380,7 @@ pub fn update_hud(
     mut cross: Query<(&mut Node, &CrossBar)>,
     mut vis: Query<(&mut Visibility, &HudVis)>,
     mut hit_colors: Query<&mut BackgroundColor, (With<HitBar>, Without<Vignette>)>,
-    mut vignette: Query<(&mut BorderColor, &mut BackgroundColor), With<Vignette>>,
+    mut vignette: Query<(&mut ImageNode, &mut BackgroundColor), With<Vignette>>,
 ) {
     let Ok((p, c, mv)) = player.single() else { return };
     let w = def(p.inv.cur().id);
@@ -491,11 +507,11 @@ pub fn update_hud(
     for mut bg in &mut hit_colors {
         bg.0 = if m.hit_head { Color::srgb(1.0, 0.3, 0.25) } else { Color::WHITE };
     }
-    if let Ok((mut bc, mut bg)) = vignette.single_mut() {
-        let low = if c.alive && c.health < 30.0 { 0.25 } else { 0.0 };
-        let a = (m.damage_flash * 0.6).max(low);
-        *bc = BorderColor::all(Color::srgba(0.6, 0.0, 0.0, a));
-        bg.0 = Color::srgba(0.4, 0.0, 0.0, if c.alive { m.damage_flash * 0.15 } else { 0.35 });
+    if let Ok((mut img, mut bg)) = vignette.single_mut() {
+        let low = if c.alive && c.health < 30.0 { 0.45 } else { 0.0 };
+        let a = (m.damage_flash * 0.95).max(low).min(1.0);
+        img.color = Color::srgba(0.6, 0.0, 0.0, a);
+        bg.0 = Color::srgba(0.4, 0.0, 0.0, if c.alive { m.damage_flash * 0.1 } else { 0.35 });
     }
 }
 
