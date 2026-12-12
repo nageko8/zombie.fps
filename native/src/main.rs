@@ -1,5 +1,7 @@
 //! de_dead — native Linux edition. FPS with deathmatch bots and zombie survival,
 //! built on Bevy with procedural textures, models and audio (no external assets).
+// Some fields and helpers are kept for symmetry and future use.
+#![allow(dead_code)]
 
 mod audio;
 mod bots;

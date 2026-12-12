@@ -324,6 +324,14 @@ fn synth(s: Sfx) -> Vec<f32> {
 }
 
 pub fn build_sounds(mut sounds: ResMut<Sounds>, mut assets: ResMut<Assets<AudioSource>>) {
+    for s in all_sfx() {
+        let bytes = wav(&synth(s));
+        let h = assets.add(AudioSource { bytes: Arc::from(bytes.into_boxed_slice()) });
+        sounds.map.insert(s, h);
+    }
+}
+
+fn all_sfx() -> Vec<Sfx> {
     let mut all = vec![
         Sfx::Reload,
         Sfx::Empty,
@@ -348,11 +356,7 @@ pub fn build_sounds(mut sounds: ResMut<Sounds>, mut assets: ResMut<Assets<AudioS
     for k in 0..=8 {
         all.push(Sfx::Shot(k));
     }
-    for s in all {
-        let bytes = wav(&synth(s));
-        let h = assets.add(AudioSource { bytes: Arc::from(bytes.into_boxed_slice()) });
-        sounds.map.insert(s, h);
-    }
+    all
 }
 
 #[derive(Component)]
@@ -389,6 +393,23 @@ impl Sounds {
                 Transform::from_translation(pos),
                 GameAudio,
             ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::audio::Decodable;
+
+    /// Every synthesized sound must decode with the audio formats compiled into Bevy
+    /// (it panics at playback otherwise, and only on machines with a sound card).
+    #[test]
+    fn every_sound_decodes() {
+        for s in all_sfx() {
+            let src = AudioSource { bytes: Arc::from(wav(&synth(s)).into_boxed_slice()) };
+            let samples = src.decoder().count();
+            assert!(samples > 0, "{s:?} decoded to nothing");
         }
     }
 }
